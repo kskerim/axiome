@@ -113,6 +113,21 @@ Cette isolation est vérifiée par une suite de tests dédiée qui se place du p
 de vue d'un attaquant : un second compte tente de lire, modifier, supprimer et
 usurper les données du premier. Voir `tests/rls/isolation.test.ts`.
 
+Le schéma et les règles sont versionnés dans [`supabase/schema.sql`](supabase/schema.sql),
+et non seulement dans le tableau de bord. Une règle de sécurité qui ne vit
+nulle part dans le dépôt ne peut être ni relue, ni comparée d'une version à
+l'autre, ni restaurée. Le script est rejouable et enveloppé dans une
+transaction, pour que recréer une policy ne laisse jamais la table découverte
+entre le `drop` et le `create`.
+
+Deux précisions sur ce que fait ce script. La policy `update own` ne déclare
+pas de `with check` : PostgreSQL réutilise alors l'expression `using`, donc un
+compte ne peut ni modifier les lignes d'un autre, ni réattribuer les siennes.
+Et les droits `truncate`, `trigger` et `references` ont été retirés à `anon` et
+`authenticated` : `truncate` en particulier n'est pas filtré par la Row Level
+Security, aucune policy ne s'y applique. L'application n'utilise que `select`,
+`insert` et `delete`.
+
 Les clés vivent dans `.env.local`, jamais versionné. Il faut cependant être
 précis sur ce que cela protège : Vite remplace les variables `VITE_*` par leur
 valeur au moment du build, donc la clé anonyme et l'URL du projet se retrouvent

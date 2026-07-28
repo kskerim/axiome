@@ -201,6 +201,46 @@ navigateur. Ils exigent deux comptes de test, voir `tests/rls/isolation.test.ts`
 | SEC-05 | Un autre utilisateur tente de supprimer | Ligne toujours présente |
 | SEC-06 | Un utilisateur insère au nom d'un autre | Insertion refusée |
 
+Ces six cas s'exécutent depuis le client et exigent deux comptes de test. Les
+mêmes règles ont par ailleurs été vérifiées directement sur la base, en
+simulant les rôles et les jetons dans des transactions annulées, ce qui ne
+demande aucun compte. Résultats relevés sur le projet :
+
+| Contrôle | Résultat |
+|---|---|
+| Lignes vues par le propriétaire | 2, la totalité des siennes |
+| Lignes vues par un autre compte authentifié | 0 |
+| Lignes vues sans authentification | 0 |
+| `update` sans clause `where` par un tiers | 0 ligne modifiée |
+| `delete` sans clause `where` par un tiers | 0 ligne supprimée |
+| Insertion au nom d'un autre compte | refusée, `new row violates row-level security policy` |
+| Réattribution de ses propres lignes à un autre compte | refusée, même erreur |
+
+Le dernier contrôle mérite une note. La policy `update own` ne déclare pas de
+`with check`. PostgreSQL réutilise alors l'expression `using` pour valider la
+nouvelle ligne, ce que cette vérification confirme sur le comportement réel et
+non sur la lecture de la documentation.
+
+### 5.1 Contrôles de configuration
+
+Ces six cas testent le comportement. Une partie de la sécurité ne se teste
+pourtant pas depuis le client, elle se lit dans la configuration de la base.
+Les points suivants ont été relevés directement sur le projet Supabase, et le
+schéma correspondant est versionné dans `supabase/schema.sql`.
+
+| Contrôle | Attendu | Constaté |
+|---|---|---|
+| RLS activée sur `transactions` | `rowsecurity = true` | conforme |
+| Nombre de policies | 4, une par opération | conforme |
+| Condition de chaque policy | `auth.uid() = user_id` | conforme |
+| `user_id` non nul, clé étrangère vers `auth.users` | oui, `on delete cascade` | conforme |
+| Vues dans `public` | aucune, une vue contourne la RLS | conforme |
+| Fonctions `security definer` | aucune | conforme |
+| Droits `truncate` de `anon` | retiré, non filtré par la RLS | corrigé |
+
+Deux points restent ouverts et sont décrits en anomalies : la protection contre
+les mots de passe compromis, et l'exposition du schéma GraphQL.
+
 ---
 
 ## 6. Anomalies ouvertes
@@ -244,12 +284,78 @@ mort embarqué dans le dépôt.
 remarque ci-dessous.
 
 **Remarque produit, hors anomalie.** Le mode simulation démarre volontairement
-vide : `activerSimulation` efface le stockage local, et un écouteur
-`beforeunload` l'efface à nouveau au départ de la page. Le comportement est
-donc conforme au code, ce n'est pas un défaut. En revanche, c'est le parcours
-de découverte de l'application : un visiteur qui clique sur « Essayer en mode
-simulation » voit des indicateurs à zéro et aucune alerte. Charger `mock-data`
-à ce moment précis résoudrait les deux points d'un coup.
+vide : `activerSimulation` efface le stockage local, et trois écouteurs
+l'effacent à nouveau au départ de la page, voir CT-I-07 à CT-I-09. Le
+comportement est donc conforme au code, ce n'est pas un défaut. En revanche,
+c'est le parcours de découverte de l'application : un visiteur qui clique sur
+« Essayer en mode simulation » voit des indicateurs à zéro et aucune alerte.
+Charger `mock-data` à ce moment précis résoudrait les deux points d'un coup.
+
+### ANO-003 - Protection contre les mots de passe compromis désactivée
+
+| Champ | Valeur |
+|---|---|
+| Sévérité | Majeure |
+| Composant | Configuration Supabase Auth |
+| Détectée par | Analyseur de sécurité Supabase, `auth_leaked_password_protection` |
+| Statut | Ouverte |
+
+**Description.** Supabase Auth sait refuser les mots de passe présents dans les
+fuites recensées par HaveIBeenPwned. L'option est désactivée sur le projet.
+
+**Impact.** Un utilisateur peut protéger ses relevés bancaires avec un mot de
+passe déjà publié dans une fuite. Comme la clé anonyme est publique et que la
+sécurité repose entièrement sur l'authentification et les policies, le mot de
+passe est la seule barrière devant les données d'un compte.
+
+**Correction proposée.** Activer l'option dans *Authentication > Policies* du
+tableau de bord Supabase. Aucun changement de code, aucun impact sur les
+comptes existants.
+
+### ANO-004 - La table est visible dans le schéma GraphQL avant connexion
+
+| Champ | Valeur |
+|---|---|
+| Sévérité | Mineure |
+| Composant | Droits `select` de `anon` sur `public.transactions` |
+| Détectée par | Analyseur de sécurité Supabase, `pg_graphql_anon_table_exposed` |
+| Statut | Ouverte, acceptée |
+
+**Description.** Le rôle `anon` disposant du droit `select`, la table apparaît
+dans le schéma GraphQL exposé par le projet. Sa structure, noms de colonnes
+compris, est donc découvrable sans être connecté.
+
+**Impact.** Aucune fuite de données : la Row Level Security filtre les lignes,
+et `auth.uid()` valant `null` pour un visiteur anonyme, aucune ligne n'est
+retournée, ce que vérifie SEC-03. Seule la forme de la table est exposée.
+
+**Décision.** Accepté en l'état. Retirer `select` à `anon` empêcherait le
+client Supabase de fonctionner avant l'établissement de la session. Le point
+est consigné pour qu'il soit su, non subi.
+
+### ANO-005 - Le service de logos marchands n'existe plus
+
+| Champ | Valeur |
+|---|---|
+| Sévérité | Mineure, produit |
+| Composant | `src/lib/logos.ts`, fonction `getLogoUrl` |
+| Détectée par | Vérification de résolution DNS |
+| Statut | Ouverte |
+
+**Description.** `getLogoUrl` construit des adresses vers
+`logo.clearbit.com`. Le sous-domaine ne résout plus, alors que `clearbit.com`
+et les autres domaines testés résolvent normalement : le service a été arrêté.
+
+**Impact.** Aucun visuellement : `MerchantAvatar` intercepte l'erreur de
+chargement et affiche les initiales du marchand. La table de correspondance
+d'environ deux cents entrées ne sert donc plus à rien, et chaque rendu déclenche
+des requêtes vouées à échouer.
+
+**Correction proposée.** Deux options. Assumer les initiales et supprimer la
+table, ou brancher un autre fournisseur. Dans ce second cas, noter qu'une
+application de finances personnelles transmettrait alors à un tiers la liste
+des enseignes fréquentées par ses utilisateurs, ce qui mérite une décision
+explicite.
 
 ### Comportements figés par les tests, sans anomalie
 
