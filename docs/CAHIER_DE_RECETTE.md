@@ -3,7 +3,7 @@
 Version 1.0 du 27 juillet 2026.
 
 Ce document décrit la stratégie de test du projet, les cas de test exécutés et
-les anomalies ouvertes. Il sert de référence pour vérifier qu'une évolution n'a
+les anomalies. Il sert de référence pour vérifier qu'une évolution n'a
 rien cassé avant une mise en ligne.
 
 ---
@@ -119,8 +119,10 @@ juillet et échoueraient en août.
 | CT-U-45 à CT-U-47 | Formatage des variations | Signe explicite, une décimale |
 | CT-U-48 | Évolution mensuelle | Douze points retournés |
 | CT-U-49 | Cumul du solde | Report correct de mois en mois |
-| CT-U-50 | Fenêtre affichée | Voir anomalie ANO-001 |
-| CT-U-51 | Transaction hors fenêtre | Non comptée dans le graphique |
+| CT-U-50 | Fin de la fenêtre affichée | Dernier point sur le mois en cours |
+| CT-U-51 | Glissement de la fenêtre | Suit la date du jour quand l'horloge avance |
+| CT-U-52 | Transaction du mois en cours | Visible sur le dernier point |
+| CT-U-53 | Transaction hors fenêtre | Non comptée dans le graphique |
 
 ---
 
@@ -243,7 +245,19 @@ les mots de passe compromis, et l'exposition du schéma GraphQL.
 
 ---
 
-## 6. Anomalies ouvertes
+## 6. Anomalies
+
+Une anomalie corrigée reste consignée avec son historique : la trace de ce qui
+a été trouvé, et de la façon dont la correction a été vérifiée, vaut autant que
+la correction elle-même.
+
+| ID | Sévérité | Statut |
+|---|---|---|
+| ANO-001 | Majeure | Corrigée |
+| ANO-002 | Mineure | Ouverte |
+| ANO-003 | Majeure | Ouverte, bloquée par le plan tarifaire |
+| ANO-004 | Mineure | Ouverte, acceptée |
+| ANO-005 | Mineure | Ouverte |
 
 ### ANO-001 - Le graphique d'évolution affiche une fenêtre figée
 
@@ -252,19 +266,27 @@ les mots de passe compromis, et l'exposition du schéma GraphQL.
 | Sévérité | Majeure |
 | Composant | `src/lib/calculs.ts`, fonction `calculerEvolutionMensuelle` |
 | Détectée par | CT-U-50 |
-| Statut | Ouverte |
+| Statut | **Corrigée** |
 
-**Description.** La fenêtre de douze mois est construite à partir de la date
+**Description.** La fenêtre de douze mois était construite à partir de la date
 fixe `new Date(2025, 2 + i, 1)`, soit de mars 2025 à février 2026. Le
-commentaire du code annonce pourtant « les 12 derniers mois ».
+commentaire du code annonçait pourtant « les 12 derniers mois ».
 
-**Impact.** Au 27 juillet 2026, le graphique se termine cinq mois dans le
-passé. Aucune transaction récente n'y apparaît, et le graphique se videra
+**Impact.** Au 28 juillet 2026, le graphique se terminait cinq mois dans le
+passé. Aucune transaction récente n'y apparaissait, et il se serait vidé
 progressivement à mesure que le temps passe.
 
-**Correction proposée.** Construire la fenêtre à partir du mois courant, par
-exemple `new Date(maintenant.getFullYear(), maintenant.getMonth() - 11 + i, 1)`.
-Le test CT-U-50 devra alors être réécrit pour vérifier la fenêtre glissante.
+**Correction appliquée.** La fenêtre part désormais du mois en cours :
+`new Date(maintenant.getFullYear(), maintenant.getMonth() - 11 + i, 1)`. Un
+indice de mois négatif est normalisé par `Date`, qui recule d'une année, ce qui
+couvre le passage d'une année à l'autre sans traitement particulier.
+
+**Vérification.** CT-U-50 vérifiait auparavant le défaut, pour que la
+correction se remarque le jour où elle serait faite. Il a été réécrit et
+complété par trois cas : fin de fenêtre sur le mois en cours, glissement
+effectif quand l'horloge avance jusqu'en décembre 2026, et présence d'une
+transaction du mois en cours sur le dernier point. CT-U-53 vérifie la borne
+inférieure avec une transaction du mois précédant immédiatement la fenêtre.
 
 ### ANO-002 - Jeu de données de démonstration jamais utilisé
 
@@ -380,7 +402,7 @@ explicite.
 | Comportement | Test | Pourquoi il est figé |
 |---|---|---|
 | La catégorie est obligatoire à la saisie | CT-E2E-16 | Un formulaire sans catégorie reste bloqué sans message en haut de la modale |
-| La session de simulation est effacée au rechargement | CT-E2E-10, CT-I-07 | Choix volontaire, aucune trace laissée après une démonstration |
+| La session de simulation est effacée au rechargement | CT-E2E-10, CT-I-07 à CT-I-09 | Choix volontaire, aucune trace laissée après une démonstration |
 | La clé de mois interne s'écrit `2026-00` pour janvier | CT-U-08 à CT-U-12 | `getMonth()` est indexé à zéro, le tri reste correct mais la clé est trompeuse |
 
 ---

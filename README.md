@@ -164,7 +164,7 @@ isolation vérifiée.
 
 | Niveau | Périmètre | Outil | Volume |
 |---|---|---|---|
-| Unitaire | Moteur d'analyse et calculs financiers | Vitest | 51 cas |
+| Unitaire | Moteur d'analyse et calculs financiers | Vitest | 53 cas |
 | Intégration | Rendu réel des composants, sans navigateur | Vitest, jsdom, Testing Library | 9 cas |
 | End-to-end | Parcours utilisateur, bureau et mobile | Playwright | 16 cas sur 2 profils |
 | End-to-end | Parcours critique en doublon | Cypress | 3 cas |
@@ -174,7 +174,7 @@ Couverture de la couche logique : 100 % des lignes, 100 % des fonctions,
 90 % des branches. Des seuils bloquants sont configurés dans
 `vitest.config.ts` : la suite échoue si la couverture repasse sous ces valeurs.
 
-La méthode, les cas détaillés et les anomalies ouvertes sont documentés dans
+La méthode, les cas détaillés et les anomalies sont documentés dans
 [docs/CAHIER_DE_RECETTE.md](docs/CAHIER_DE_RECETTE.md).
 
 L'intégration continue exécute, à chaque envoi et à chaque demande de fusion :

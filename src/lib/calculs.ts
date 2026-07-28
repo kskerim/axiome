@@ -76,11 +76,15 @@ export function calculerEvolutionMensuelle(
     "jul", "aou", "sep", "oct", "nov", "dec",
   ];
 
-  // regroupe par mois sur les 12 derniers mois
+  // fenetre glissante des douze derniers mois, mois en cours compris. le
+  // point de depart etait auparavant fige a mars 2025, ce qui vidait le
+  // graphique a mesure que le temps passait. voir ANO-001.
+  const maintenant = new Date();
   let soldeCumulatif = 0;
 
   for (let i = 0; i < 12; i++) {
-    const date = new Date(2025, 2 + i, 1);
+    // un indice de mois negatif est normalise par Date, qui recule d'une annee
+    const date = new Date(maintenant.getFullYear(), maintenant.getMonth() - 11 + i, 1);
     const mois = date.getMonth();
     const annee = date.getFullYear();
 

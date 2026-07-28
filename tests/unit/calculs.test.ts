@@ -247,9 +247,10 @@ describe("calculerEvolutionMensuelle", () => {
   });
 
   it("cumule le solde de mois en mois", () => {
+    // aout et septembre 2025 sont les deux premiers mois de la fenetre
     const points = calculerEvolutionMensuelle([
-      tx(2025, 3, 5, 1000, "revenus"),
-      tx(2025, 4, 5, -400, "alimentation"),
+      tx(2025, 8, 5, 1000, "revenus"),
+      tx(2025, 9, 5, -400, "alimentation"),
     ]);
     expect(points[0]!.solde).toBe(1000);
     expect(points[1]!.solde).toBe(600);
@@ -257,21 +258,35 @@ describe("calculerEvolutionMensuelle", () => {
   });
 
   /**
-   * ANO-001. La fenetre affichee est figee de mars 2025 a fevrier 2026, alors
-   * que le commentaire du code annonce "les 12 derniers mois". Au 15 juillet
-   * 2026, le graphique se termine donc cinq mois dans le passe et n'affiche
-   * aucune transaction recente. Ce test fige le comportement actuel pour que
-   * la correction soit visible le jour ou elle sera faite.
+   * Correction de ANO-001. La fenetre partait auparavant d'une date en dur,
+   * mars 2025, alors que le code annoncait "les 12 derniers mois" : le
+   * graphique s'eloignait du present a mesure que le temps passait. Les trois
+   * cas suivants verifient qu'elle suit desormais l'horloge. L'horloge etant
+   * figee au 15 juillet 2026 pour toute la suite, la fenetre attendue va
+   * d'aout 2025 a juillet 2026.
    */
-  it("ANO-001 : la fenetre est figee et ne suit pas la date du jour", () => {
+  it("la fenetre se termine au mois en cours", () => {
     const points = calculerEvolutionMensuelle([]);
-    expect(points[0]!.mois).toBe("mar 25");
-    expect(points[11]!.mois).toBe("fev 26");
-    expect(points.map((p) => p.mois)).not.toContain("jui 26");
+    expect(points[0]!.mois).toBe("aou 25");
+    expect(points[11]!.mois).toBe("jul 26");
+  });
+
+  it("la fenetre glisse quand la date du jour avance", () => {
+    vi.setSystemTime(new Date(2026, 11, 3)); // 3 decembre 2026
+    const points = calculerEvolutionMensuelle([]);
+    expect(points[0]!.mois).toBe("jan 26");
+    expect(points[11]!.mois).toBe("dec 26");
+  });
+
+  it("une transaction du mois en cours apparait sur le dernier point", () => {
+    const points = calculerEvolutionMensuelle([tx(2026, 7, 5, 5000, "revenus")]);
+    expect(points[11]!.revenus).toBe(5000);
+    expect(points[11]!.solde).toBe(5000);
   });
 
   it("ignore les transactions hors de la fenetre affichee", () => {
-    const points = calculerEvolutionMensuelle([tx(2026, 7, 5, 5000, "revenus")]);
+    // juillet 2025, soit le mois qui precede immediatement la fenetre
+    const points = calculerEvolutionMensuelle([tx(2025, 7, 5, 5000, "revenus")]);
     expect(points.every((p) => p.solde === 0)).toBe(true);
   });
 });
