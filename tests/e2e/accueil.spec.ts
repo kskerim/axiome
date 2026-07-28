@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ouvrirMenuSiMobile } from "./helpers";
 
 /**
  * CT-E2E-01 a CT-E2E-05 du cahier de recette.
@@ -35,12 +36,21 @@ test("CT-E2E-03 le retour vers la connexion masque les champs d'inscription", as
   await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
 });
 
+/**
+ * toBeVisible ne suffit pas ici. Sous 1024px la sidebar fermee porte
+ * -translate-x-full : ses liens restent dans le DOM sans display:none, donc
+ * Playwright les considere visibles alors qu'ils sont hors de l'ecran et
+ * qu'aucun clic ne peut les atteindre. Le test passait sans rien prouver sur
+ * mobile. toBeInViewport verifie qu'ils sont reellement accessibles, une fois
+ * le tiroir ouvert sur petit ecran.
+ */
 test("CT-E2E-04 le mode simulation ouvre l'application sans compte", async ({ page }) => {
   await page.getByRole("button", { name: "Essayer en mode simulation" }).click();
+  await ouvrirMenuSiMobile(page);
 
-  await expect(page.getByRole("link", { name: "Tableau de bord" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Transactions" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Analyses IA" })).toBeVisible();
+  for (const lien of ["Tableau de bord", "Transactions", "Analyses IA"]) {
+    await expect(page.getByRole("link", { name: lien })).toBeInViewport();
+  }
 });
 
 test("CT-E2E-05 le formulaire refuse un email invalide", async ({ page }) => {

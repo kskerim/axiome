@@ -143,11 +143,16 @@ juillet et échoueraient en août.
 | CT-E2E-11 | Filtre par catégorie | Seule la catégorie choisie reste visible |
 | CT-E2E-12 | Navigation entre les trois pages | URL correcte à chaque étape |
 | CT-E2E-13 | Page Analyses sans donnée | Message d'état vide affiché |
-| CT-E2E-14 | Dérive d'abonnement injectée | Alerte affichée avec le nom du marchand |
-| CT-E2E-15 | Transactions injectées | Visibles dans la liste |
+| CT-E2E-14 | Dérive d'abonnement saisie | Alerte affichée avec le nom du marchand et les montants calculés |
+| CT-E2E-15 | Transactions saisies | Les trois échéances visibles dans la liste |
 | CT-E2E-16 | Soumission sans catégorie | Aucune transaction créée, modale toujours ouverte |
 
 Chaque cas s'exécute sur deux profils, navigateur de bureau et mobile.
+
+Le jeu de données de CT-E2E-14 et CT-E2E-15 est saisi par le formulaire
+d'ajout, et non écrit directement dans `localStorage`. L'entrée en mode
+simulation supprime la clé `axiome-store` puis remet le store à zéro, donc
+toute donnée posée avant le premier rendu serait effacée.
 
 ### 4.3 Intégration, `tests/integration/`
 

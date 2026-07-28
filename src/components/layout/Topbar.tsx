@@ -13,6 +13,7 @@ export function Topbar({ onOuvrirMenu }: TopbarProps) {
       {/* bouton menu mobile */}
       <button
         onClick={onOuvrirMenu}
+        aria-label="Ouvrir le menu"
         className="rounded-md p-2 text-white/40 hover:text-white/80 lg:hidden"
       >
         <Menu size={20} strokeWidth={1.5} />

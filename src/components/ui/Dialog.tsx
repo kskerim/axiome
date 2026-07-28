@@ -44,7 +44,10 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm p-1 text-white/30 transition-colors hover:text-white/70">
+      <DialogPrimitive.Close
+        aria-label="Fermer"
+        className="absolute right-4 top-4 rounded-sm p-1 text-white/30 transition-colors hover:text-white/70"
+      >
         <X size={16} />
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
@@ -58,17 +61,33 @@ function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
   );
 }
 
-function DialogTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
-  return (
-    <h2 className={cn("text-lg font-semibold tracking-tight text-white/90", className)} {...props} />
-  );
-}
+// titre et description passent par les primitives radix : ce sont elles qui
+// posent aria-labelledby et aria-describedby sur le contenu du dialogue. Avec
+// un h2 et un p bruts, la modale n'avait aucun nom accessible et radix
+// signalait "DialogContent requires a DialogTitle" a chaque ouverture.
+const DialogTitle = React.forwardRef<
+  React.ComponentRef<typeof DialogPrimitive.Title>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
+>(({ className, ...props }, ref) => (
+  <DialogPrimitive.Title
+    ref={ref}
+    className={cn("text-lg font-semibold tracking-tight text-white/90", className)}
+    {...props}
+  />
+));
+DialogTitle.displayName = DialogPrimitive.Title.displayName;
 
-function DialogDescription({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
-  return (
-    <p className={cn("text-sm text-white/40", className)} {...props} />
-  );
-}
+const DialogDescription = React.forwardRef<
+  React.ComponentRef<typeof DialogPrimitive.Description>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
+>(({ className, ...props }, ref) => (
+  <DialogPrimitive.Description
+    ref={ref}
+    className={cn("text-sm text-white/40", className)}
+    {...props}
+  />
+));
+DialogDescription.displayName = DialogPrimitive.Description.displayName;
 
 export {
   Dialog,

@@ -78,6 +78,7 @@ export function Sidebar({ ouvert, onFermer }: SidebarProps) {
           </h1>
           <button
             onClick={onFermer}
+            aria-label="Fermer le menu"
             className="rounded-md p-1 text-white/40 hover:text-white/80 lg:hidden"
           >
             <X size={18} />
