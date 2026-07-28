@@ -150,7 +150,7 @@ isolation vérifiée.
 | Niveau | Périmètre | Outil | Volume |
 |---|---|---|---|
 | Unitaire | Moteur d'analyse et calculs financiers | Vitest | 51 cas |
-| Intégration | Rendu réel des composants, sans navigateur | Vitest, jsdom, Testing Library | 7 cas |
+| Intégration | Rendu réel des composants, sans navigateur | Vitest, jsdom, Testing Library | 9 cas |
 | End-to-end | Parcours utilisateur, bureau et mobile | Playwright | 16 cas sur 2 profils |
 | End-to-end | Parcours critique en doublon | Cypress | 3 cas |
 | Sécurité | Policies Row Level Security | Vitest et client Supabase | 6 cas |
@@ -165,10 +165,11 @@ La méthode, les cas détaillés et les anomalies ouvertes sont documentés dans
 L'intégration continue exécute, à chaque envoi et à chaque demande de fusion :
 la vérification des types de l'application et des tests, le build de production,
 les tests unitaires avec leurs seuils de couverture, et les tests d'intégration.
-Les tests end-to-end tournent dans un second travail, avec les navigateurs
-installés. Un troisième travail vérifie l'isolation RLS ; il ne s'exécute pas
-sur les demandes de fusion, car GitHub ne transmet pas les secrets du dépôt à
-une demande venant d'un fork et la suite s'y ignorerait sans le dire.
+Les tests end-to-end Playwright tournent dans un second travail, avec les
+navigateurs installés, et le parcours critique Cypress dans un troisième. Un
+quatrième vérifie l'isolation RLS ; il ne s'exécute pas sur les demandes de
+fusion, car GitHub ne transmet pas les secrets du dépôt à une demande venant
+d'un fork et la suite s'y ignorerait sans le dire.
 
 ---
 

@@ -73,6 +73,49 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+  cypress:
+    name: Parcours critique, Cypress
+    runs-on: ubuntu-latest
+    needs: qualite
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installation des dependances
+        run: npm ci
+
+      - name: Build de production
+        run: npm run build
+
+      # Cypress ne demarre pas de serveur lui-meme, contrairement a Playwright.
+      # Serveur et execution tiennent dans une seule etape pour que le
+      # processus de fond ne survive pas au travail.
+      - name: Parcours critique
+        run: |
+          npx vite preview --port 4173 --strictPort &
+          serveur=$!
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:4173 > /dev/null && break
+            sleep 1
+          done
+          npx cypress run
+          code=$?
+          kill $serveur 2>/dev/null || true
+          exit $code
+
+      - name: Publication des captures d'ecran en cas d'echec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures-cypress
+          path: cypress/screenshots/
+          retention-days: 14
+          if-no-files-found: ignore
+
   securite:
     name: Isolation des donnees, policies RLS
     runs-on: ubuntu-latest

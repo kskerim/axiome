@@ -166,7 +166,15 @@ Rendu réel des composants React dans jsdom, sans navigateur.
 | CT-I-04 | État initial du mode simulation | Aucune transaction |
 | CT-I-05 | Champs de la modale d'ajout | Montant, marchand, catégories et bouton présents |
 | CT-I-06 | Saisie complète d'une dépense | Enregistrée en négatif dans le store |
-| CT-I-07 | Départ de la page | Session de simulation effacée |
+| CT-I-07 | Départ de la page, `beforeunload` | Session de simulation effacée |
+| CT-I-08 | Mise en cache arrière, `pagehide` | Session de simulation effacée |
+| CT-I-09 | Passage de l'onglet en arrière-plan | Session de simulation effacée |
+
+`beforeunload` ne se déclenche pas quand le système supprime un onglet en
+arrière-plan, cas courant sur mobile, ni lors d'une fermeture brutale.
+CT-I-08 et CT-I-09 figent les deux signaux complémentaires écoutés pour que
+l'effacement de la session de démonstration ne repose pas sur un seul
+événement peu fiable.
 
 ### 4.2 Cypress, `cypress/e2e/`
 
@@ -266,5 +274,13 @@ npm run test:rls          # tests de sécurité, identifiants requis
 ```
 
 L'intégration continue exécute la vérification de types, le build, les tests
-unitaires avec seuils de couverture, puis les tests end-to-end, à chaque envoi
-sur la branche principale et sur chaque demande de fusion.
+unitaires avec seuils de couverture et les tests d'intégration, à chaque envoi
+sur la branche principale et sur chaque demande de fusion. Trois travaux
+suivent : les tests end-to-end Playwright, le parcours critique Cypress, et
+l'isolation RLS.
+
+Ce dernier ne s'exécute pas sur les demandes de fusion. GitHub ne transmet pas
+les secrets du dépôt à une demande venant d'un fork : la suite s'y ignorerait
+et afficherait un résultat vert sans avoir rien vérifié. Tant que les six
+secrets ne sont pas renseignés dans les réglages du dépôt, une étape émet un
+avertissement visible dans le résumé d'exécution, pour la même raison.
