@@ -1,0 +1,265 @@
+# Cahier de recette - Axiome
+
+Version 1.0 du 27 juillet 2026.
+
+Ce document décrit la stratégie de test du projet, les cas de test exécutés et
+les anomalies ouvertes. Il sert de référence pour vérifier qu'une évolution n'a
+rien cassé avant une mise en ligne.
+
+---
+
+## 1. Périmètre et stratégie
+
+L'application repose sur quatre couches, testées différemment.
+
+| Couche | Contenu | Type de test | Outil |
+|---|---|---|---|
+| Logique | Moteur d'analyse, calculs financiers | Tests unitaires | Vitest |
+| Composants | Rendu réel de l'application, sans navigateur | Tests d'intégration | Vitest, jsdom, Testing Library |
+| Interface | Parcours utilisateur dans un vrai navigateur | Tests end-to-end | Playwright, Cypress |
+| Données | Policies Row Level Security de Supabase | Tests de sécurité | Vitest, client Supabase |
+
+La couche intermédiaire existe pour une raison pratique : elle s'exécute en
+quelques secondes, sans navigateur à installer, donc elle tourne dans toutes
+les intégrations continues. Elle a d'ailleurs révélé une erreur dans les
+premiers scénarios end-to-end, qui oubliaient de sélectionner une catégorie et
+n'auraient donc jamais rien enregistré.
+
+**Méthode retenue pour les tests unitaires : l'analyse aux limites.** Chaque
+détecteur du moteur repose sur un seuil chiffré. Pour chaque seuil, trois cas
+sont écrits : juste en dessous, exactement dessus, juste au-dessus. S'y ajoute
+le nombre minimum de données requis pour que le détecteur se déclenche.
+
+| Détecteur | Seuil | Minimum de données |
+|---|---|---|
+| Dérive d'abonnement | hausse supérieure à 5 % | 3 prélèvements récurrents |
+| Dépassement de moyenne | supérieur à 30 % | 2 mois |
+| Anomalie de montant | supérieur à 2,5 écarts-types | 5 dépenses chez le marchand |
+| Tendance à la hausse | 4 mois de hausse stricte | 4 mois |
+
+**Hors périmètre pour cette version :** les composants graphiques, la
+performance et l'accessibilité. Le graphique Recharts et les composants de mise
+en page ne sont pas couverts.
+
+---
+
+## 2. Environnement d'exécution
+
+| Élément | Valeur |
+|---|---|
+| Système | Windows 11, Node 22 |
+| Navigateurs | Chromium de bureau et profil mobile Pixel 7 |
+| Application testée | build de production servi par `vite preview` sur le port 4173 |
+| Base de données | projet Supabase `axiome`, région ouest Europe |
+| Jeu de données | injecté par test, aucune dépendance entre cas |
+
+Les tests end-to-end s'exécutent sur le build de production et non sur le
+serveur de développement, parce que c'est le code livré qui doit être validé.
+Aucune clé Supabase n'est nécessaire : l'application bascule en mode simulation
+quand les variables d'environnement sont absentes.
+
+---
+
+## 3. Cas de test unitaires
+
+### 3.1 Moteur d'analyse, `src/engine/analyse.ts`
+
+| ID | Cas | Résultat attendu |
+|---|---|---|
+| CT-U-01 | Hausse d'abonnement de 4 % sur 3 prélèvements | Aucune alerte |
+| CT-U-02 | Hausse d'abonnement d'exactement 5 % | Aucune alerte, le seuil est strict |
+| CT-U-03 | Hausse d'abonnement de 6 % | Une alerte, sévérité attention |
+| CT-U-04 | Hausse d'abonnement de 25 % | Une alerte, sévérité critique |
+| CT-U-05 | Deux prélèvements seulement | Aucune alerte |
+| CT-U-06 | Hausse forte sur transactions non récurrentes | Aucune alerte |
+| CT-U-07 | Prélèvements saisis dans le désordre | Variation calculée sur l'ordre chronologique |
+| CT-U-08 | Dépassement de moyenne de 13 % | Aucune alerte |
+| CT-U-09 | Dépassement de moyenne de 33 % | Une alerte, sévérité attention |
+| CT-U-10 | Dépassement de moyenne de 67 % | Une alerte, sévérité critique |
+| CT-U-11 | Un seul mois de données | Aucune alerte |
+| CT-U-12 | Revenus en forte hausse | Aucune alerte, seules les dépenses comptent |
+| CT-U-13 | Dépense à 3 écarts-types | Une alerte, sévérité info |
+| CT-U-14 | Dépense à 2,2 écarts-types | Aucune alerte |
+| CT-U-15 | Quatre dépenses chez le marchand | Aucune alerte, minimum non atteint |
+| CT-U-16 | Valeur aberrante ancienne, suivie de neuf dépenses normales | Aucune alerte, seules les trois dernières sont examinées |
+| CT-U-17 | Quatre mois de hausse continue, plus 60 % | Une alerte, sévérité attention |
+| CT-U-18 | Quatre mois de hausse continue, plus 15 % | Une alerte, sévérité info |
+| CT-U-19 | Hausse interrompue au troisième mois | Aucune alerte |
+| CT-U-20 | Trois mois de hausse | Aucune alerte |
+| CT-U-21 | Aucune transaction | Tableau d'alertes vide |
+| CT-U-22 | Alertes de sévérités différentes | Tri critique, puis attention, puis info |
+| CT-U-23 | Deux appels successifs sur le même jeu | Identifiants d'alerte identiques |
+| CT-U-24 | Message d'alerte | Contient le nom du marchand |
+
+### 3.2 Calculs financiers, `src/lib/calculs.ts`
+
+L'horloge est figée au 15 juillet 2026 pour toute cette section. Trois de ces
+fonctions lisent la date du jour : sans horloge figée, les tests passeraient en
+juillet et échoueraient en août.
+
+| ID | Cas | Résultat attendu |
+|---|---|---|
+| CT-U-25 | Solde, revenus et dépenses du mois en cours | Valeurs exactes, mois précédent exclu |
+| CT-U-26 | Variations par rapport au mois précédent | Pourcentages exacts |
+| CT-U-27 | Aucune transaction | Tous les indicateurs à zéro |
+| CT-U-28 | Mois précédent vide | Variation à zéro, aucune division par zéro |
+| CT-U-29 | Transaction d'un mois antérieur | Comptée dans le solde, pas dans les revenus du mois |
+| CT-U-30 | Charges fixes et dépenses variables | Séparation correcte, reste à vivre exact |
+| CT-U-31 | Détail des charges fixes | Une ligne par catégorie fixe consommée |
+| CT-U-32 | Aucun revenu | Budget disponible nul, 100 % consommé |
+| CT-U-33 | Dépenses supérieures au budget | Pourcentage plafonné à 100, reste à vivre négatif |
+| CT-U-34 | Transactions du mois précédent | Ignorées |
+| CT-U-35 | Budget dépassé | Restant négatif, indicateur de dépassement actif |
+| CT-U-36 | Plusieurs catégories | Tri du plus consommé au moins consommé |
+| CT-U-37 | Catégorie budgétée sans dépense | Conservée, 0 % consommé |
+| CT-U-38 | Catégorie sans budget ni dépense | Exclue du résultat |
+| CT-U-39 | Budget nul avec dépense réelle | 100 % consommé, dépassement actif |
+| CT-U-40 | Revenus dans une catégorie budgétée | Ignorés du calcul de dépense |
+| CT-U-41 à CT-U-44 | Formatage des montants | Euros sans décimale, négatifs, arrondi, zéro |
+| CT-U-45 à CT-U-47 | Formatage des variations | Signe explicite, une décimale |
+| CT-U-48 | Évolution mensuelle | Douze points retournés |
+| CT-U-49 | Cumul du solde | Report correct de mois en mois |
+| CT-U-50 | Fenêtre affichée | Voir anomalie ANO-001 |
+| CT-U-51 | Transaction hors fenêtre | Non comptée dans le graphique |
+
+---
+
+## 4. Cas de test end-to-end
+
+### 4.1 Playwright, `tests/e2e/`
+
+| ID | Cas | Résultat attendu |
+|---|---|---|
+| CT-E2E-01 | Affichage de la page d'accueil | Formulaire de connexion visible |
+| CT-E2E-02 | Bascule vers l'inscription | Champs prénom et nom affichés |
+| CT-E2E-03 | Retour vers la connexion | Champs d'inscription masqués |
+| CT-E2E-04 | Entrée en mode simulation | Application accessible sans compte |
+| CT-E2E-05 | Email invalide | Aucune navigation, l'utilisateur reste sur l'accueil |
+| CT-E2E-06 | Tableau de bord après simulation | Bouton d'ajout visible |
+| CT-E2E-07 | Ouverture et fermeture de la modale | Modale visible puis masquée par Échap |
+| CT-E2E-08 | Ajout d'une dépense | Transaction visible dans la liste |
+| CT-E2E-09 | Signe du montant | Une dépense est stockée en négatif |
+| CT-E2E-10 | Rechargement de la page | La session de simulation est effacée, comportement volontaire |
+| CT-E2E-11 | Filtre par catégorie | Seule la catégorie choisie reste visible |
+| CT-E2E-12 | Navigation entre les trois pages | URL correcte à chaque étape |
+| CT-E2E-13 | Page Analyses sans donnée | Message d'état vide affiché |
+| CT-E2E-14 | Dérive d'abonnement injectée | Alerte affichée avec le nom du marchand |
+| CT-E2E-15 | Transactions injectées | Visibles dans la liste |
+| CT-E2E-16 | Soumission sans catégorie | Aucune transaction créée, modale toujours ouverte |
+
+Chaque cas s'exécute sur deux profils, navigateur de bureau et mobile.
+
+### 4.3 Intégration, `tests/integration/`
+
+Rendu réel des composants React dans jsdom, sans navigateur.
+
+| ID | Cas | Résultat attendu |
+|---|---|---|
+| CT-I-01 | Libellés de la page d'accueil | Présents dans le DOM produit |
+| CT-I-02 | Bascule vers l'inscription | Champs prénom et nom rendus |
+| CT-I-03 | Entrée en mode simulation | Trois liens de navigation rendus |
+| CT-I-04 | État initial du mode simulation | Aucune transaction |
+| CT-I-05 | Champs de la modale d'ajout | Montant, marchand, catégories et bouton présents |
+| CT-I-06 | Saisie complète d'une dépense | Enregistrée en négatif dans le store |
+| CT-I-07 | Départ de la page | Session de simulation effacée |
+
+### 4.2 Cypress, `cypress/e2e/`
+
+| ID | Cas | Résultat attendu |
+|---|---|---|
+| CT-CY-01 | Page d'accueil | Connexion, inscription et simulation proposées |
+| CT-CY-02 | Mode simulation | Application ouverte |
+| CT-CY-03 | Ajout d'une dépense | Visible dans la liste et stockée en négatif |
+
+---
+
+## 5. Cas de test de sécurité
+
+Ces cas vérifient les quatre policies Row Level Security depuis le point de vue
+d'un attaquant, avec la clé publique anonyme, exactement comme le ferait un
+navigateur. Ils exigent deux comptes de test, voir `tests/rls/isolation.test.ts`.
+
+| ID | Cas | Résultat attendu |
+|---|---|---|
+| SEC-01 | Le propriétaire lit sa transaction | Une ligne retournée |
+| SEC-02 | Un autre utilisateur tente de lire | Zéro ligne |
+| SEC-03 | Un utilisateur non authentifié tente de lire | Zéro ligne |
+| SEC-04 | Un autre utilisateur tente de modifier | Montant inchangé |
+| SEC-05 | Un autre utilisateur tente de supprimer | Ligne toujours présente |
+| SEC-06 | Un utilisateur insère au nom d'un autre | Insertion refusée |
+
+---
+
+## 6. Anomalies ouvertes
+
+### ANO-001 - Le graphique d'évolution affiche une fenêtre figée
+
+| Champ | Valeur |
+|---|---|
+| Sévérité | Majeure |
+| Composant | `src/lib/calculs.ts`, fonction `calculerEvolutionMensuelle` |
+| Détectée par | CT-U-50 |
+| Statut | Ouverte |
+
+**Description.** La fenêtre de douze mois est construite à partir de la date
+fixe `new Date(2025, 2 + i, 1)`, soit de mars 2025 à février 2026. Le
+commentaire du code annonce pourtant « les 12 derniers mois ».
+
+**Impact.** Au 27 juillet 2026, le graphique se termine cinq mois dans le
+passé. Aucune transaction récente n'y apparaît, et le graphique se videra
+progressivement à mesure que le temps passe.
+
+**Correction proposée.** Construire la fenêtre à partir du mois courant, par
+exemple `new Date(maintenant.getFullYear(), maintenant.getMonth() - 11 + i, 1)`.
+Le test CT-U-50 devra alors être réécrit pour vérifier la fenêtre glissante.
+
+### ANO-002 - Jeu de données de démonstration jamais utilisé
+
+| Champ | Valeur |
+|---|---|
+| Sévérité | Mineure, maintenance |
+| Composant | `src/data/mock-data.ts` |
+| Détectée par | Analyse statique, vérification sur le build de production |
+| Statut | Ouverte |
+
+**Description.** Le module `src/data/mock-data.ts` génère environ 400 lignes de
+transactions de démonstration, mais il n'est importé nulle part. Vérification
+faite sur le build : aucune chaîne propre à ce module n'y figure. C'est du code
+mort embarqué dans le dépôt.
+
+**Correction proposée.** Soit supprimer le module, soit l'utiliser, voir la
+remarque ci-dessous.
+
+**Remarque produit, hors anomalie.** Le mode simulation démarre volontairement
+vide : `activerSimulation` efface le stockage local, et un écouteur
+`beforeunload` l'efface à nouveau au départ de la page. Le comportement est
+donc conforme au code, ce n'est pas un défaut. En revanche, c'est le parcours
+de découverte de l'application : un visiteur qui clique sur « Essayer en mode
+simulation » voit des indicateurs à zéro et aucune alerte. Charger `mock-data`
+à ce moment précis résoudrait les deux points d'un coup.
+
+### Comportements figés par les tests, sans anomalie
+
+| Comportement | Test | Pourquoi il est figé |
+|---|---|---|
+| La catégorie est obligatoire à la saisie | CT-E2E-16 | Un formulaire sans catégorie reste bloqué sans message en haut de la modale |
+| La session de simulation est effacée au rechargement | CT-E2E-10, CT-I-07 | Choix volontaire, aucune trace laissée après une démonstration |
+| La clé de mois interne s'écrit `2026-00` pour janvier | CT-U-08 à CT-U-12 | `getMonth()` est indexé à zéro, le tri reste correct mais la clé est trompeuse |
+
+---
+
+## 7. Exécution
+
+```bash
+npm run typecheck         # types de l'application et des tests
+npm run test              # tests unitaires
+npm run test:coverage     # tests unitaires avec couverture
+npm run test:integration  # tests d'intégration, rendu réel sans navigateur
+npm run test:e2e          # tests end-to-end Playwright
+npm run test:cypress      # parcours critique Cypress
+npm run test:rls          # tests de sécurité, identifiants requis
+```
+
+L'intégration continue exécute la vérification de types, le build, les tests
+unitaires avec seuils de couverture, puis les tests end-to-end, à chaque envoi
+sur la branche principale et sur chaque demande de fusion.

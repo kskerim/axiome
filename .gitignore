@@ -6,3 +6,12 @@ dist-ssr
 .DS_Store
 *.tsbuildinfo
 uniquementkerim
+
+# tests
+coverage
+playwright-report
+test-results
+cypress/screenshots
+cypress/videos
+cypress/downloads
+.env.test

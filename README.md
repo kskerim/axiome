@@ -1,0 +1,166 @@
+# Axiome
+
+[![CI](https://github.com/kskerim/axiome/actions/workflows/ci.yml/badge.svg)](https://github.com/kskerim/axiome/actions/workflows/ci.yml)
+
+Application web de gestion de finances personnelles. Suivi des revenus et des
+dépenses, budgets par catégorie, projection de fin de mois, et détection
+automatique d'anomalies dans les habitudes de dépense.
+
+Conçue et développée de bout en bout, du cadrage à la mise en ligne.
+Elle tourne en production sur Vercel.
+
+---
+
+## Sommaire
+
+- [Ce que fait l'application](#ce-que-fait-lapplication)
+- [Stack technique](#stack-technique)
+- [Architecture](#architecture)
+- [Le moteur d'analyse](#le-moteur-danalyse)
+- [Sécurité des données](#sécurité-des-données)
+- [Stratégie de test](#stratégie-de-test)
+- [Lancer le projet](#lancer-le-projet)
+
+---
+
+## Ce que fait l'application
+
+Trois écrans.
+
+**Tableau de bord.** Solde, revenus et dépenses du mois avec leur variation par
+rapport au mois précédent. Graphique d'évolution du solde. Reste à vivre, qui
+sépare les charges fixes des dépenses variables. Jauges de consommation des
+budgets par catégorie.
+
+**Transactions.** Liste complète, filtrable par catégorie et triable par
+colonne. Ajout par une modale avec bascule dépense ou revenu, choix de la
+catégorie et indicateur de récurrence.
+
+**Analyses.** Alertes produites par le moteur d'analyse, triées par sévérité.
+
+Un mode simulation permet d'essayer l'application sans créer de compte.
+
+---
+
+## Stack technique
+
+| Domaine | Choix |
+|---|---|
+| Interface | React 19, TypeScript 5.9, Tailwind CSS 4 |
+| Build | Vite 7, découpage manuel du bundle en chunks |
+| État | Zustand 5 avec persistance locale |
+| Navigation | React Router 7, chargement différé des pages |
+| Formulaires | React Hook Form et Zod |
+| Visualisation | Recharts, TanStack Table |
+| Composants | Radix UI, Lucide, Sonner |
+| Back-end | Supabase, PostgreSQL, authentification et Row Level Security |
+| Tests | Vitest, Playwright, Cypress |
+| Déploiement | Vercel, déploiement continu |
+
+---
+
+## Architecture
+
+```
+src/
+  engine/analyse.ts       moteur d'analyse par règles
+  lib/calculs.ts          calculs financiers, fonctions pures
+  lib/transactions-db.ts  accès Supabase
+  lib/supabase.ts         client unique
+  store/index.ts          store Zustand, synchronisation base et local
+  contexts/AuthContext    session, inscription, connexion, mode simulation
+  pages/                  trois écrans
+  components/             mise en page et composants d'interface
+tests/
+  unit/                   tests unitaires de la couche logique
+  integration/            rendu réel des composants dans jsdom
+  e2e/                    tests end-to-end Playwright
+  rls/                    tests de sécurité des policies
+cypress/e2e/              parcours critique en doublon
+docs/CAHIER_DE_RECETTE.md stratégie de test, cas et anomalies
+```
+
+La logique métier est isolée dans `engine` et `lib`, sans dépendance à React ni
+à la base. C'est ce qui la rend testable sans navigateur.
+
+---
+
+## Le moteur d'analyse
+
+Un moteur à base de règles, pas un modèle statistique appris. Quatre
+détecteurs, chacun avec un seuil explicite et documenté.
+
+| Détecteur | Ce qu'il cherche | Seuil |
+|---|---|---|
+| Dérive d'abonnement | Un prélèvement récurrent qui augmente mois après mois | hausse supérieure à 5 % |
+| Dépassement de moyenne | Une catégorie qui explose son historique | supérieur à 30 % |
+| Anomalie de montant | Une dépense inhabituelle chez un marchand connu | supérieur à 2,5 écarts-types |
+| Tendance à la hausse | Une catégorie en hausse continue | 4 mois consécutifs |
+
+Chaque seuil est couvert par trois tests, juste en dessous, exactement dessus,
+juste au-dessus.
+
+---
+
+## Sécurité des données
+
+L'application interroge Supabase directement depuis le navigateur, sans serveur
+intermédiaire. L'isolation repose donc entièrement sur la Row Level Security de
+PostgreSQL : quatre policies sur la table `transactions`, une par opération,
+toutes de la forme `auth.uid() = user_id`.
+
+Cette isolation est vérifiée par une suite de tests dédiée qui se place du point
+de vue d'un attaquant : un second compte tente de lire, modifier, supprimer et
+usurper les données du premier. Voir `tests/rls/isolation.test.ts`.
+
+Les clés d'API vivent dans `.env.local`, jamais versionné.
+
+---
+
+## Stratégie de test
+
+| Niveau | Périmètre | Outil | Volume |
+|---|---|---|---|
+| Unitaire | Moteur d'analyse et calculs financiers | Vitest | 51 cas |
+| Intégration | Rendu réel des composants, sans navigateur | Vitest, jsdom, Testing Library | 7 cas |
+| End-to-end | Parcours utilisateur, bureau et mobile | Playwright | 16 cas sur 2 profils |
+| End-to-end | Parcours critique en doublon | Cypress | 3 cas |
+| Sécurité | Policies Row Level Security | Vitest et client Supabase | 6 cas |
+
+Couverture de la couche logique : 100 % des lignes, 100 % des fonctions,
+90 % des branches. Des seuils bloquants sont configurés dans
+`vitest.config.ts` : la suite échoue si la couverture repasse sous ces valeurs.
+
+La méthode, les cas détaillés et les anomalies ouvertes sont documentés dans
+[docs/CAHIER_DE_RECETTE.md](docs/CAHIER_DE_RECETTE.md).
+
+L'intégration continue exécute, à chaque envoi et à chaque demande de fusion :
+la vérification des types de l'application et des tests, le build de production,
+les tests unitaires avec leurs seuils de couverture, et les tests d'intégration.
+Les tests end-to-end tournent dans un second travail, avec les navigateurs
+installés.
+
+---
+
+## Lancer le projet
+
+```bash
+npm install
+cp .env.local.example .env.local   # renseigner les clés Supabase
+npm run dev                        # http://localhost:5173
+```
+
+Sans clés Supabase, l'application démarre en mode simulation.
+
+### Commandes
+
+```bash
+npm run build             # build de production
+npm run typecheck         # vérification des types
+npm run test              # tests unitaires
+npm run test:coverage     # tests unitaires avec couverture
+npm run test:integration  # tests d'intégration, rendu réel sans navigateur
+npm run test:e2e          # tests end-to-end Playwright
+npm run test:cypress      # parcours critique Cypress
+npm run test:rls          # tests de sécurité, identifiants requis
+```

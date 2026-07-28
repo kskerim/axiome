@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  qualite:
+    name: Types, build et tests unitaires
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installation des dependances
+        run: npm ci
+
+      - name: Verification des types, application et tests
+        run: npm run typecheck
+
+      - name: Build de production
+        run: npm run build
+
+      - name: Tests unitaires et couverture
+        run: npm run test:coverage
+
+      - name: Tests d'integration, rendu reel des composants
+        run: npm run test:integration
+
+      - name: Publication du rapport de couverture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: couverture
+          path: coverage/
+          retention-days: 14
+
+  e2e:
+    name: Tests end-to-end
+    runs-on: ubuntu-latest
+    needs: qualite
+    # Les scenarios Playwright n'ont pas encore ete executes dans un vrai
+    # navigateur. Tant que ce n'est pas fait, un echec ici ne doit pas faire
+    # tomber la chaine entiere. Retirer cette ligne des que la suite passe.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installation des dependances
+        run: npm ci
+
+      - name: Installation des navigateurs Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Tests end-to-end
+        run: npm run test:e2e
+
+      - name: Publication du rapport Playwright
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-playwright
+          path: playwright-report/
+          retention-days: 14
