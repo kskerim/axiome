@@ -114,8 +114,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem("axiome-store");
     };
 
+    // beforeunload seul ne suffit pas : il ne se declenche pas quand le
+    // systeme tue un onglet en arriere-plan, cas courant sur mobile, ni sur
+    // une fermeture brutale. pagehide couvre la mise en cache arriere et la
+    // plupart des fins de vie, et le passage en visibilite masquee est le
+    // dernier signal fiable avant qu'un onglet ne soit supprime.
+    //
+    // Effacer au masquage est sans effet de bord ici : le store zustand reste
+    // en memoire, l'ecran ne change pas, et la prochaine modification
+    // reecrira la cle. Seul un depart definitif laisse le stockage vide.
+    const auMasquage = () => {
+      if (document.visibilityState === "hidden") nettoyerSession();
+    };
+
     window.addEventListener("beforeunload", nettoyerSession);
-    return () => window.removeEventListener("beforeunload", nettoyerSession);
+    window.addEventListener("pagehide", nettoyerSession);
+    document.addEventListener("visibilitychange", auMasquage);
+
+    return () => {
+      window.removeEventListener("beforeunload", nettoyerSession);
+      window.removeEventListener("pagehide", nettoyerSession);
+      document.removeEventListener("visibilitychange", auMasquage);
+    };
   }, [modeSimulation]);
 
   return (

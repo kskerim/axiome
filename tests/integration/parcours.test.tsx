@@ -137,4 +137,58 @@ describe("Parcours simule dans le DOM", () => {
     window.dispatchEvent(new Event("beforeunload"));
     expect(window.localStorage.getItem("axiome-store")).toBeNull();
   });
+
+  /**
+   * beforeunload ne couvre pas tous les departs : il ne se declenche pas
+   * quand le systeme supprime un onglet en arriere-plan, cas courant sur
+   * mobile. Les deux cas suivants figent les signaux ajoutes pour cela.
+   */
+
+  // prepare une session de simulation contenant une depense
+  async function simulationAvecDepense(u: ReturnType<typeof userEvent.setup>) {
+    render(<App />);
+    await waitFor(() => screen.getByRole("button", { name: "Essayer en mode simulation" }));
+    await u.click(screen.getByRole("button", { name: "Essayer en mode simulation" }));
+    await waitFor(() => screen.getAllByRole("link", { name: /Tableau de bord/ }));
+
+    await u.click(screen.getAllByRole("button", { name: /Nouvelle transaction|Ajouter/ })[0]!);
+    const dialogue = await screen.findByRole("dialog");
+    await u.type(within(dialogue).getByPlaceholderText("0.00"), "9");
+    await u.type(
+      within(dialogue).getByPlaceholderText("ex: carrefour, amazon, uber..."),
+      "Ephemere"
+    );
+    await u.click(within(dialogue).getByRole("button", { name: "Divers" }));
+    await u.click(within(dialogue).getByRole("button", { name: "Ajouter cette depense" }));
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem("axiome-store")).toContain("Ephemere");
+    });
+  }
+
+  it("CT-I-08 la session est effacee quand la page part en cache arriere", async () => {
+    const u = userEvent.setup();
+    await simulationAvecDepense(u);
+
+    window.dispatchEvent(new Event("pagehide"));
+    expect(window.localStorage.getItem("axiome-store")).toBeNull();
+  });
+
+  it("CT-I-09 la session est effacee quand l'onglet passe en arriere-plan", async () => {
+    const u = userEvent.setup();
+    await simulationAvecDepense(u);
+
+    Object.defineProperty(document, "visibilityState", {
+      value: "hidden",
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(window.localStorage.getItem("axiome-store")).toBeNull();
+
+    // remet l'etat par defaut pour ne pas contaminer les tests suivants
+    Object.defineProperty(document, "visibilityState", {
+      value: "visible",
+      configurable: true,
+    });
+  });
 });
