@@ -296,9 +296,9 @@ Charger `mock-data` à ce moment précis résoudrait les deux points d'un coup.
 | Champ | Valeur |
 |---|---|
 | Sévérité | Majeure |
-| Composant | Configuration Supabase Auth |
+| Composant | Configuration Supabase Auth, fournisseur e-mail |
 | Détectée par | Analyseur de sécurité Supabase, `auth_leaked_password_protection` |
-| Statut | Ouverte |
+| Statut | Ouverte, bloquée par le plan tarifaire |
 
 **Description.** Supabase Auth sait refuser les mots de passe présents dans les
 fuites recensées par HaveIBeenPwned. L'option est désactivée sur le projet.
@@ -308,9 +308,27 @@ passe déjà publié dans une fuite. Comme la clé anonyme est publique et que l
 sécurité repose entièrement sur l'authentification et les policies, le mot de
 passe est la seule barrière devant les données d'un compte.
 
-**Correction proposée.** Activer l'option dans *Authentication > Policies* du
-tableau de bord Supabase. Aucun changement de code, aucun impact sur les
-comptes existants.
+**Blocage.** Le réglage se trouve dans *Authentication > Attack Protection*,
+puis dans les paramètres du fournisseur e-mail. Il porte la mention
+« Disponible uniquement avec l'abonnement Pro et supérieur ». Le projet étant
+sur le plan gratuit, l'option ne peut pas être activée sans changer
+d'abonnement. Ce n'est donc pas un oubli de configuration.
+
+**État de la politique de mot de passe, relevé sur le projet.** Trois réglages
+voisins sont accessibles sur le plan gratuit et restent volontairement en
+l'état, la décision étant assumée pour un projet d'école :
+
+| Réglage | Valeur | Remarque |
+|---|---|---|
+| Longueur minimale | 6 caractères | Supabase recommande 8 dans son propre libellé |
+| Exigences de composition | aucune | ni chiffre ni majuscule imposés |
+| Confirmation d'adresse e-mail | désactivée | une inscription est possible avec une adresse non détenue |
+
+**Correction proposée.** À court terme, porter la longueur minimale à 8 et
+ajouter une exigence de composition, deux réglages gratuits et sans effet sur
+les comptes existants. La confirmation d'adresse alourdirait une démonstration
+en direct, elle relève d'un arbitrage. La protection contre les mots de passe
+divulgués suppose, elle, un passage au plan Pro.
 
 ### ANO-004 - La table est visible dans le schéma GraphQL avant connexion
 
