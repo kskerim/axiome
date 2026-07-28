@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  # permet de relancer les tests d'isolation a la main apres une modification
+  # des policies dans supabase, sans avoir a pousser un commit
+  workflow_dispatch:
 
 jobs:
   qualite:
@@ -69,3 +72,48 @@ jobs:
           name: rapport-playwright
           path: playwright-report/
           retention-days: 14
+
+  securite:
+    name: Isolation des donnees, policies RLS
+    runs-on: ubuntu-latest
+    needs: qualite
+    # Ces tests se connectent a la vraie base et consomment des secrets du
+    # depot. Sur un depot public, github ne transmet jamais les secrets a une
+    # demande de fusion venant d'un fork : la suite s'y ignorerait en silence.
+    # On ne lance donc le travail que sur les envois et les declenchements
+    # manuels, pour eviter un resultat vert qui n'aurait rien verifie.
+    if: github.event_name != 'pull_request'
+    # les deux comptes de test sont partages, une execution a la fois
+    concurrency:
+      group: rls-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      RLS_USER_A_EMAIL: ${{ secrets.RLS_USER_A_EMAIL }}
+      RLS_USER_A_PASSWORD: ${{ secrets.RLS_USER_A_PASSWORD }}
+      RLS_USER_B_EMAIL: ${{ secrets.RLS_USER_B_EMAIL }}
+      RLS_USER_B_PASSWORD: ${{ secrets.RLS_USER_B_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installation des dependances
+        run: npm ci
+
+      # sans identifiants la suite s'ignore et le travail passe au vert sans
+      # rien avoir prouve. Cette etape rend ce cas visible dans le resume.
+      - name: Verification de la presence des identifiants
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$RLS_USER_A_EMAIL" ] || [ -z "$RLS_USER_B_EMAIL" ]; then
+            echo "::warning title=Isolation RLS non verifiee::Les secrets du depot ne sont pas configures, la suite va s'ignorer. Voir la section securite du README."
+          else
+            echo "identifiants presents, l'isolation va reellement etre verifiee"
+          fi
+
+      - name: Tests d'isolation des policies RLS
+        run: npm run test:rls

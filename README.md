@@ -113,7 +113,35 @@ Cette isolation est vérifiée par une suite de tests dédiée qui se place du p
 de vue d'un attaquant : un second compte tente de lire, modifier, supprimer et
 usurper les données du premier. Voir `tests/rls/isolation.test.ts`.
 
-Les clés d'API vivent dans `.env.local`, jamais versionné.
+Les clés vivent dans `.env.local`, jamais versionné. Il faut cependant être
+précis sur ce que cela protège : Vite remplace les variables `VITE_*` par leur
+valeur au moment du build, donc la clé anonyme et l'URL du projet se retrouvent
+dans le JavaScript servi au navigateur. C'est le fonctionnement prévu par
+Supabase, cette clé est publiable et ne donne aucun droit par elle-même. La
+conséquence mérite d'être énoncée clairement : **la Row Level Security est la
+seule chose qui protège les données**, d'où la suite de tests ci-dessus. Ce qui
+ne doit jamais sortir, c'est la clé `service_role`, qui contourne toutes les
+policies. Elle n'est utilisée nulle part dans ce dépôt, y compris par les tests
+de sécurité, qui attaquent la base avec la clé anonyme comme le ferait un
+navigateur.
+
+Pour exécuter ces tests en intégration continue, six secrets sont à créer dans
+les réglages du dépôt, sous *Settings > Secrets and variables > Actions* :
+
+| Secret | Contenu |
+|---|---|
+| `VITE_SUPABASE_URL` | URL du projet Supabase |
+| `VITE_SUPABASE_ANON_KEY` | Clé anonyme, la même que dans `.env.local` |
+| `RLS_USER_A_EMAIL` | Email du premier compte de test |
+| `RLS_USER_A_PASSWORD` | Mot de passe du premier compte de test |
+| `RLS_USER_B_EMAIL` | Email du second compte de test |
+| `RLS_USER_B_PASSWORD` | Mot de passe du second compte de test |
+
+Les deux comptes doivent être créés une seule fois dans l'application, et servir
+uniquement à cela. Tant que ces secrets sont absents, le travail d'intégration
+continue s'exécute mais la suite s'ignore : un avertissement le signale dans le
+résumé d'exécution, pour qu'un travail vert ne soit pas confondu avec une
+isolation vérifiée.
 
 ---
 
@@ -138,7 +166,9 @@ L'intégration continue exécute, à chaque envoi et à chaque demande de fusion
 la vérification des types de l'application et des tests, le build de production,
 les tests unitaires avec leurs seuils de couverture, et les tests d'intégration.
 Les tests end-to-end tournent dans un second travail, avec les navigateurs
-installés.
+installés. Un troisième travail vérifie l'isolation RLS ; il ne s'exécute pas
+sur les demandes de fusion, car GitHub ne transmet pas les secrets du dépôt à
+une demande venant d'un fork et la suite s'y ignorerait sans le dire.
 
 ---
 
