@@ -1,0 +1,27 @@
+# Normalisation des fins de ligne.
+#
+# Sans ce fichier, git compare octet par octet et voit une difference sur
+# chaque ligne des que le projet est ouvert depuis Windows puis depuis Linux,
+# ou l'inverse. Cinquante et un fichiers apparaissaient modifies sans qu'aucun
+# caractere n'ait change, ce qui masque les vraies modifications dans le bruit.
+#
+# text=auto : git reconnait les fichiers texte et les stocke en LF dans le
+# depot, quelle que soit la machine qui les ecrit.
+# eol=lf : les fichiers sont ecrits en LF dans le repertoire de travail.
+
+* text=auto eol=lf
+
+# Fichiers binaires, jamais convertis.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.zip binary
+*.webm binary
+*.mp4 binary
