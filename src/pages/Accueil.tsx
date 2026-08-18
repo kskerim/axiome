@@ -380,13 +380,32 @@ export function Accueil() {
   );
 }
 
+// Message unique renvoye des qu'une erreur n'est pas explicitement traduite.
+// Rien de ce que dit le serveur ne doit atteindre l'ecran tel quel : un message
+// brut expose la pile technique, la version de l'API et parfois le nom des
+// tables. Ces informations n'aident pas l'utilisateur et renseignent un
+// attaquant.
+const ERREUR_GENERIQUE =
+  "Une erreur est survenue. Verifiez vos informations et reessayez.";
+
 // traduit les erreurs supabase en francais
+//
+// Deux regles gouvernent cette fonction.
+//
+// 1. Aucune fuite technique. Tout ce qui n'est pas reconnu devient
+//    ERREUR_GENERIQUE. Le message d'origine n'est jamais renvoye.
+//
+// 2. Aucune enumeration de comptes. "Un compte existe deja avec cette adresse"
+//    permet a n'importe qui de tester une liste d'adresses et de savoir
+//    lesquelles sont inscrites. L'inscription et la connexion renvoient donc le
+//    meme type de reponse neutre, et c'est le mail de confirmation qui informe
+//    la personne concernee, elle seule.
 function traduireErreur(message: string): string {
   if (message.includes("Invalid login credentials")) {
     return "Email ou mot de passe incorrect.";
   }
   if (message.includes("User already registered")) {
-    return "Un compte existe deja avec cette adresse email.";
+    return "Si cette adresse peut etre utilisee, un email vous a ete envoye.";
   }
   if (message.includes("Password should be at least")) {
     return "Le mot de passe doit contenir au moins 6 caracteres.";
@@ -394,8 +413,22 @@ function traduireErreur(message: string): string {
   if (message.includes("Unable to validate email")) {
     return "L'adresse email n'est pas valide.";
   }
-  if (message.includes("Email rate limit exceeded")) {
+  if (
+    message.includes("Email rate limit exceeded") ||
+    message.includes("rate limit") ||
+    message.includes("Too many requests")
+  ) {
     return "Trop de tentatives. Reessayez dans quelques minutes.";
   }
-  return message;
+  if (message.includes("Email not confirmed")) {
+    return "Adresse non confirmee. Verifiez votre boite mail.";
+  }
+  if (
+    message.includes("Failed to fetch") ||
+    message.includes("NetworkError") ||
+    message.includes("fetch failed")
+  ) {
+    return "Connexion au serveur impossible. Verifiez votre reseau.";
+  }
+  return ERREUR_GENERIQUE;
 }

@@ -7,6 +7,9 @@ dist-ssr
 *.tsbuildinfo
 uniquementkerim
 
+# documents personnels de candidature, jamais versionnes
+_candidature
+
 # tests
 coverage
 playwright-report
